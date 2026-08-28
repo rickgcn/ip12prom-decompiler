@@ -1,10 +1,11 @@
 # IP12 PROM Decompiler
 
-`ip12prom-decompiler` is an original Rust tool for lossless analysis and
-reassembly of the 256 KiB PROM images used by SGI IP12 systems. It validates
+`ip12prom-decompiler` is an original Rust tool for lossless, auditable analysis
+and reassembly of the 256 KiB PROM images used by SGI IP12 systems. It validates
 the fixed firmware vectors, discovers reachable MIPS-I code, constructs a CFG,
-propagates register constants to a fixed point, resolves constant indirect
-transfers, and identifies strings and IP12 hardware references.
+propagates register constants to a fixed point, recovers bounded jump tables
+and strided function-pointer fields, classifies every indirect transfer, and
+identifies strings and IP12 hardware references.
 
 The repository contains no firmware dumps or proprietary platform headers.
 Inputs are opened read-only and all generated files are written below the
@@ -26,17 +27,17 @@ names a mapping; an image offset is never treated as having one global address.
 
 ## Build
 
-Rust 1.98 or newer is required.
+Linux and Rust 1.98 or newer are required.
 
 ```text
 cargo build --release
 cargo test
 cargo clippy --all-targets --all-features -- -D warnings
-cargo doc --no-deps
+cargo rustdoc --all-features -- -D warnings
 ```
 
-`verify` additionally requires a WSL distribution named `Ubuntu-24.04` with
-these absolute tools:
+`verify` additionally requires native GNU MIPS binutils at these absolute
+paths:
 
 ```text
 /usr/bin/mips-linux-gnu-as
@@ -44,7 +45,9 @@ these absolute tools:
 /usr/bin/mips-linux-gnu-objcopy
 ```
 
-Use `--wsl-distribution` to select another distribution with the same tools.
+On Debian and Ubuntu, these tools are provided by the
+`binutils-mips-linux-gnu` package. Verification starts each tool directly and
+does not use a shell or an operating-system compatibility layer.
 
 ## Commands
 
@@ -69,6 +72,7 @@ Depending on the command, the output directory contains:
 ```text
 manifest.json
 analysis.json
+audit.json
 diagnostics.json
 map.svg
 source/
@@ -89,6 +93,13 @@ instructions. Encodings that GNU syntax cannot express without ambiguity are
 emitted as `.word`; their decoded text remains in a comment. Every canonical
 word is represented exactly once.
 
+`audit.json` provides compact, machine-readable coverage accounting. It records
+every indirect transfer and its evidence, summarizes bounded jump tables and
+function-pointer fields, reports final byte classifications independently from
+their possibly overlapping evidence categories, and exposes any remaining
+unknown ranges. A fully closed analysis has complete byte coverage and zero
+unresolved indirect jumps or calls.
+
 ## Strict annotations
 
 Annotations are optional JSON documents conforming to
@@ -99,13 +110,19 @@ addresses, overlapping data ranges, and code/data conflicts.
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 3,
   "image_sha256": "replace-with-the-64-digit-raw-image-sha256",
   "functions": [
     {
       "address": "0xbfc00200",
       "name": "reset_entry",
       "description": "Reset entry reached from vector zero"
+    }
+  ],
+  "code_seeds": [
+    {
+      "address": "0xbfc04d98",
+      "pointer": "0xbfc30ed0"
     }
   ],
   "labels": [
@@ -132,15 +149,19 @@ addresses, overlapping data ranges, and code/data conflicts.
     {
       "start": "0xbfc00000",
       "end": "0xbfc00200",
+      "kind": "executable",
       "name": "Firmware vectors"
     }
   ]
 }
 ```
 
-Function annotations seed discovery, data ranges constrain classification,
-symbols and comments enter the source, and named regions enter reports and the
-SVG map. The complete validated document is retained in `analysis.json`.
+Function annotations seed discovery and establish function identity. Code
+seeds start tracing without asserting a function boundary, and validation
+requires their cited PROM word to contain the exact target address. Data ranges
+constrain classification, symbols and comments enter the source, and named
+regions enter reports and the SVG map. The complete validated document is
+retained in `analysis.json`.
 
 ## Local corpus verification
 
@@ -157,6 +178,8 @@ cargo test --test corpus round_trips_every_local_corpus_image_with_gnu_binutils 
 
 See [`docs/architecture.md`](docs/architecture.md) for the ownership model,
 delay-slot handling, fixed-point algorithm, CFG rules, and fidelity invariants.
+The hash-bound findings for the primary image are documented in
+[`docs/ip12prom-070-8088-002.md`](docs/ip12prom-070-8088-002.md).
 
 The tool deliberately does not implement firmware modification, checksum
 repair, emulation, C decompilation, a GUI, semantic naming of every function,
