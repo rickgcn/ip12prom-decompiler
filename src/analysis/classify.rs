@@ -2,11 +2,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::address::{ImageOffset, VirtualAddress};
 use crate::analysis::dataflow::DataflowResult;
-use crate::analysis::discovery::{DiscoveryResult, normalize_code_target};
+use crate::analysis::discovery::DiscoveryResult;
 use crate::analysis::{
-    ClassificationEvidence, ContentKind, ContentRange, IdentifiedString, MemoryReference,
+    ClassificationEvidence, ContentKind, ContentRange, FunctionPointerTable, HardwareBitField,
+    IdentifiedString, JumpTable, MemoryReference,
 };
-use crate::annotations::{AnnotatedDataKind, AnnotationFile};
+use crate::annotations::{AnnotatedDataKind, AnnotationFile, RegionKind};
 use crate::diagnostic::{Diagnostic, Severity};
 use crate::hardware;
 use crate::image::{IP12_EXECUTION_BASE, IP12_PROM_SIZE, PromImage};
@@ -40,22 +41,223 @@ pub(super) fn classify(
     annotations: &AnnotationFile,
     discovered: &DiscoveryResult,
     flow: &DataflowResult,
+    jump_tables: &[JumpTable],
+    function_pointer_tables: &[FunctionPointerTable],
 ) -> ClassificationResult {
     let mut facts = vec![ByteFact::default(); IP12_PROM_SIZE];
     let mut diagnostics = Vec::new();
     apply_annotations(&mut facts, annotations);
     apply_code(&mut facts, discovered, &mut diagnostics);
+    apply_relocated_code(&mut facts, annotations);
+    apply_jump_tables(&mut facts, jump_tables, &mut diagnostics);
+    apply_function_pointer_tables(&mut facts, function_pointer_tables, &mut diagnostics);
     let memory_references = build_memory_references(flow, discovered);
     let mut strings =
         identify_referenced_strings(image, &mut facts, flow, annotations, &mut diagnostics);
+    apply_terminal_code_padding(image, &mut facts, discovered);
     apply_referenced_data(image, &mut facts, flow, discovered);
-    apply_padding(image, &mut facts);
+    apply_prom_pointers(image, &mut facts);
+    apply_pointer_table_separators(image, &mut facts);
+    apply_padding(image, &mut facts, discovered);
+    apply_non_executable_fallback(&mut facts, annotations);
     strings.sort_by_key(|string| string.address);
     ClassificationResult {
         memory_references,
         strings,
         content: consolidate(&facts),
         diagnostics,
+    }
+}
+
+fn apply_function_pointer_tables(
+    facts: &mut [ByteFact],
+    tables: &[FunctionPointerTable],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for table in tables {
+        for entry in &table.entries {
+            let start = offset(entry.location);
+            for fact in &mut facts[start..start + 4] {
+                if !matches!(fact.kind, ContentKind::Unknown | ContentKind::Data) {
+                    diagnostics.push(Diagnostic::new(
+                        "function_pointer_table_classification_conflict",
+                        Severity::Error,
+                        "validated function-pointer table overlaps non-data bytes",
+                        Some(entry.location),
+                    ));
+                    continue;
+                }
+                fact.kind = ContentKind::Data;
+                fact.evidence
+                    .insert(ClassificationEvidence::FunctionPointerTable {
+                        dispatch: table.dispatch,
+                    });
+            }
+        }
+    }
+}
+
+fn apply_jump_tables(
+    facts: &mut [ByteFact],
+    jump_tables: &[JumpTable],
+    diagnostics: &mut Vec<Diagnostic>,
+) {
+    for table in jump_tables {
+        for entry in &table.entries {
+            let start = offset(entry.location);
+            for fact in &mut facts[start..start + 4] {
+                if !matches!(fact.kind, ContentKind::Unknown | ContentKind::Data) {
+                    diagnostics.push(Diagnostic::new(
+                        "jump_table_classification_conflict",
+                        Severity::Error,
+                        "statically validated jump table overlaps non-data bytes",
+                        Some(entry.location),
+                    ));
+                    continue;
+                }
+                fact.kind = ContentKind::Data;
+                fact.evidence.insert(ClassificationEvidence::JumpTable {
+                    dispatch: table.dispatch,
+                });
+            }
+        }
+    }
+}
+
+fn apply_non_executable_fallback(facts: &mut [ByteFact], annotations: &AnnotationFile) {
+    for (index, region) in annotations.regions.iter().enumerate() {
+        if region.kind != RegionKind::NonExecutable {
+            continue;
+        }
+        for fact in &mut facts[offset(region.start)..offset(region.end)] {
+            if fact.kind == ContentKind::Unknown {
+                fact.kind = ContentKind::OpaqueData;
+                fact.evidence
+                    .insert(ClassificationEvidence::NonExecutableRegion { index });
+            }
+        }
+    }
+}
+
+fn apply_prom_pointers(image: &PromImage, facts: &mut [ByteFact]) {
+    for start in (0..facts.len().saturating_sub(3)).step_by(4) {
+        if facts[start..start + 4]
+            .iter()
+            .any(|fact| !matches!(fact.kind, ContentKind::Unknown | ContentKind::Data))
+        {
+            continue;
+        }
+        let location = crate::address::ImageOffset::new(
+            u32::try_from(start).expect("PROM offset fits in u32"),
+        );
+        let Some(word) = image.canonical().read_word(location).ok() else {
+            continue;
+        };
+        let Some(target) = image.execution_address(VirtualAddress::new(word)) else {
+            continue;
+        };
+        if !target.is_word_aligned() {
+            continue;
+        }
+        for fact in &mut facts[start..start + 4] {
+            if fact.kind == ContentKind::Unknown {
+                fact.kind = ContentKind::Data;
+            }
+            fact.evidence
+                .insert(ClassificationEvidence::PromPointer { target });
+        }
+    }
+}
+
+fn apply_terminal_code_padding(
+    image: &PromImage,
+    facts: &mut [ByteFact],
+    discovered: &DiscoveryResult,
+) {
+    let bytes = image.canonical().bytes();
+    let mut start = 0;
+    while start < facts.len() {
+        if facts[start].kind != ContentKind::Unknown || !matches!(bytes[start], 0x00 | 0xff) {
+            start += 1;
+            continue;
+        }
+        let byte = bytes[start];
+        let mut end = start + 1;
+        while end < facts.len() && bytes[end] == byte && facts[end].kind == ContentKind::Unknown {
+            end += 1;
+        }
+        let start_address = address(start);
+        let end_address = address(end);
+        let terminator = preceding_code_terminator(start, facts, discovered);
+        if let Some(after) = terminator
+            && start_address.is_word_aligned()
+            && end_address.is_word_aligned()
+            && facts
+                .get(end)
+                .is_some_and(|fact| fact.kind == ContentKind::Instruction)
+        {
+            for fact in &mut facts[start..end] {
+                fact.kind = ContentKind::Padding;
+                fact.evidence
+                    .insert(ClassificationEvidence::FillPattern { byte });
+                fact.evidence.insert(ClassificationEvidence::CodeAlignment {
+                    after,
+                    before: end_address,
+                });
+            }
+        }
+        start = end;
+    }
+}
+
+fn apply_pointer_table_separators(image: &PromImage, facts: &mut [ByteFact]) {
+    let bytes = image.canonical().bytes();
+    let mut start = 4;
+    while start + 4 < facts.len() {
+        if start & 3 != 0
+            || facts[start].kind != ContentKind::Unknown
+            || bytes[start..start + 4] != [0, 0, 0, 0]
+            || !has_prom_pointer_evidence(&facts[start - 4])
+        {
+            start += 1;
+            continue;
+        }
+        let mut end = start;
+        while end + 4 <= facts.len()
+            && end - start < 8
+            && facts[end..end + 4]
+                .iter()
+                .all(|fact| fact.kind == ContentKind::Unknown)
+            && bytes[end..end + 4] == [0, 0, 0, 0]
+        {
+            end += 4;
+        }
+        if end < facts.len() && has_prom_pointer_evidence(&facts[end]) {
+            let previous = address(start - 4);
+            let next = address(end);
+            for fact in &mut facts[start..end] {
+                fact.kind = ContentKind::Data;
+                fact.evidence
+                    .insert(ClassificationEvidence::PointerTableSeparator { previous, next });
+            }
+        }
+        start = end.max(start + 4);
+    }
+}
+
+fn has_prom_pointer_evidence(fact: &ByteFact) -> bool {
+    fact.evidence
+        .iter()
+        .any(|evidence| matches!(evidence, ClassificationEvidence::PromPointer { .. }))
+}
+
+fn apply_relocated_code(facts: &mut [ByteFact], annotations: &AnnotationFile) {
+    for (index, range) in annotations.relocated_code.iter().enumerate() {
+        for fact in &mut facts[offset(range.source_start)..offset(range.source_end)] {
+            debug_assert_eq!(fact.kind, ContentKind::Instruction);
+            fact.evidence
+                .insert(ClassificationEvidence::RelocatedCode { index });
+        }
     }
 }
 
@@ -86,6 +288,11 @@ fn apply_code(
         let evidence =
             if address.value() < IP12_EXECUTION_BASE.value().wrapping_add(VECTOR_TABLE_SIZE) {
                 ClassificationEvidence::FirmwareVector
+            } else if let Some((root, after)) = discovered.structural_code_sources.get(address) {
+                ClassificationEvidence::DeadFallthroughCode {
+                    root: *root,
+                    after: *after,
+                }
             } else {
                 ClassificationEvidence::ReachableCode
             };
@@ -127,6 +334,15 @@ fn build_memory_references(
                 target_physical: physical,
                 is_mmio: physical.is_some_and(hardware::is_ip12_mmio),
                 hardware_symbol: physical.and_then(hardware::symbol).map(str::to_owned),
+                hardware_bit_fields: physical.map_or_else(Vec::new, |address| {
+                    hardware::bit_fields(address)
+                        .iter()
+                        .map(|(name, mask)| HardwareBitField {
+                            name: (*name).to_owned(),
+                            mask: *mask,
+                        })
+                        .collect()
+                }),
             });
         }
     }
@@ -162,8 +378,19 @@ fn identify_referenced_strings(
             ));
         }
     }
+    for transfer in &flow.transfer_facts {
+        for constant in &transfer.constants {
+            candidates.insert((
+                VirtualAddress::new(constant.value),
+                transfer.instruction,
+                ClassificationEvidence::PostDelayConstantAddress {
+                    from: transfer.instruction,
+                },
+            ));
+        }
+    }
     for (raw_address, reference, evidence) in candidates {
-        let Some(address) = normalize_code_target(image, raw_address) else {
+        let Some(address) = image.execution_address(raw_address) else {
             continue;
         };
         let start = offset(address);
@@ -178,7 +405,7 @@ fn identify_referenced_strings(
             }
             continue;
         }
-        if let Some(value) = read_ascii_string(&image.canonical().bytes()[start..]) {
+        if let Some(value) = read_ascii_string(&image.canonical().bytes()[start..], 1) {
             let length = value.len();
             mark_string_facts(facts, start, length, &evidence);
             strings
@@ -188,6 +415,7 @@ fn identify_referenced_strings(
                 .insert(reference);
         }
     }
+    identify_string_pool_neighbors(image, facts, &mut strings);
     for (index, range) in annotations.data_ranges.iter().enumerate() {
         if range.kind != AnnotatedDataKind::String {
             continue;
@@ -220,6 +448,49 @@ fn identify_referenced_strings(
             references: references.into_iter().collect(),
         })
         .collect()
+}
+
+fn identify_string_pool_neighbors(
+    image: &PromImage,
+    facts: &mut [ByteFact],
+    strings: &mut BTreeMap<VirtualAddress, (String, BTreeSet<VirtualAddress>)>,
+) {
+    let bytes = image.canonical().bytes();
+    let mut pending: BTreeSet<VirtualAddress> = strings.keys().copied().collect();
+    while let Some(previous) = pending.pop_first() {
+        let Some(length) = strings.get(&previous).map(|(value, _)| value.len()) else {
+            continue;
+        };
+        let raw_end = offset(previous).saturating_add(length).saturating_add(1);
+        let candidate = raw_end.saturating_add(3) & !3;
+        if candidate >= bytes.len()
+            || bytes[raw_end..candidate]
+                .iter()
+                .any(|byte| !matches!(*byte, 0x00 | 0xff))
+            || facts[raw_end..candidate]
+                .iter()
+                .any(|fact| !matches!(fact.kind, ContentKind::Unknown | ContentKind::Padding))
+            || facts[candidate].kind != ContentKind::Unknown
+        {
+            continue;
+        }
+        let Some(value) = read_ascii_string(&bytes[candidate..], 4) else {
+            continue;
+        };
+        let end = candidate.saturating_add(value.len()).saturating_add(1);
+        if end > facts.len()
+            || facts[candidate..end]
+                .iter()
+                .any(|fact| fact.kind != ContentKind::Unknown)
+        {
+            continue;
+        }
+        let address = address(candidate);
+        let evidence = ClassificationEvidence::StringPoolNeighbor { after: previous };
+        mark_string_facts(facts, candidate, value.len(), &evidence);
+        strings.insert(address, (value, BTreeSet::new()));
+        pending.insert(address);
+    }
 }
 
 fn containing_string(
@@ -268,7 +539,7 @@ fn apply_referenced_data(
                 | crate::mips::MemoryWidth::WordRight => 4,
             });
         for target in targets {
-            let Some(address) = normalize_code_target(image, *target) else {
+            let Some(address) = image.execution_address(*target) else {
                 continue;
             };
             let start = offset(address);
@@ -286,7 +557,7 @@ fn apply_referenced_data(
     }
 }
 
-fn apply_padding(image: &PromImage, facts: &mut [ByteFact]) {
+fn apply_padding(image: &PromImage, facts: &mut [ByteFact], discovered: &DiscoveryResult) {
     let bytes = image.canonical().bytes();
     let mut start = 0;
     while start < bytes.len() {
@@ -299,15 +570,78 @@ fn apply_padding(image: &PromImage, facts: &mut [ByteFact]) {
         while end < bytes.len() && bytes[end] == byte && facts[end].kind == ContentKind::Unknown {
             end += 1;
         }
-        if end - start >= 16 {
+        let start_address = address(start);
+        let end_address = address(end);
+        let code_terminator = preceding_code_terminator(start, facts, discovered);
+        let code_alignment = code_terminator.is_some()
+            && start_address.is_word_aligned()
+            && end_address.is_word_aligned()
+            && facts
+                .get(end)
+                .is_some_and(|fact| fact.kind != ContentKind::Unknown);
+        let string_alignment = facts
+            .get(start.wrapping_sub(1))
+            .is_some_and(|fact| fact.kind == ContentKind::String)
+            && end_address.is_word_aligned()
+            && facts
+                .get(end)
+                .is_some_and(|fact| fact.kind != ContentKind::Unknown);
+        if end - start >= 16 || code_alignment || string_alignment {
             for fact in &mut facts[start..end] {
                 fact.kind = ContentKind::Padding;
                 fact.evidence
                     .insert(ClassificationEvidence::FillPattern { byte });
+                if let Some(after) = code_terminator.filter(|_| code_alignment) {
+                    fact.evidence.insert(ClassificationEvidence::CodeAlignment {
+                        after,
+                        before: end_address,
+                    });
+                }
+                if string_alignment {
+                    fact.evidence
+                        .insert(ClassificationEvidence::StringAlignment {
+                            before: end_address,
+                        });
+                }
             }
         }
         start = end;
     }
+}
+
+fn preceding_code_terminator(
+    start: usize,
+    facts: &[ByteFact],
+    discovered: &DiscoveryResult,
+) -> Option<VirtualAddress> {
+    if start >= 4 && facts[start - 4].kind == ContentKind::Instruction {
+        let candidate = address(start - 4);
+        if discovered
+            .instructions
+            .get(&candidate)
+            .is_some_and(|instruction| matches!(instruction.flow, crate::mips::Flow::Exception))
+        {
+            return Some(candidate);
+        }
+    }
+    if start < 8
+        || facts[start - 8..start]
+            .iter()
+            .any(|fact| fact.kind != ContentKind::Instruction)
+    {
+        return None;
+    }
+    let candidate = address(start - 8);
+    discovered
+        .instructions
+        .get(&candidate)
+        .is_some_and(|instruction| {
+            matches!(
+                instruction.flow,
+                crate::mips::Flow::DirectJump { .. } | crate::mips::Flow::IndirectJump { .. }
+            )
+        })
+        .then_some(candidate)
 }
 
 fn consolidate(facts: &[ByteFact]) -> Vec<ContentRange> {
@@ -331,9 +665,9 @@ fn consolidate(facts: &[ByteFact]) -> Vec<ContentRange> {
     ranges
 }
 
-fn read_ascii_string(bytes: &[u8]) -> Option<String> {
+fn read_ascii_string(bytes: &[u8], minimum_length: usize) -> Option<String> {
     let end = bytes.iter().position(|byte| *byte == 0)?;
-    if end < 4
+    if end < minimum_length
         || !bytes[..end]
             .iter()
             .all(|byte| byte.is_ascii_graphic() || matches!(*byte, b' ' | b'\t' | b'\n' | b'\r'))
@@ -345,4 +679,8 @@ fn read_ascii_string(bytes: &[u8]) -> Option<String> {
 
 fn offset(address: VirtualAddress) -> usize {
     ImageOffset::new(address.value().wrapping_sub(IP12_EXECUTION_BASE.value())).as_usize()
+}
+
+fn address(offset: usize) -> VirtualAddress {
+    IP12_EXECUTION_BASE.wrapping_add(u32::try_from(offset).expect("PROM offset fits in u32"))
 }

@@ -6,7 +6,7 @@
   "required": ["schema_version", "image_sha256"],
   "properties": {
     "schema_version": {
-      "const": 1
+      "const": 3
     },
     "image_sha256": {
       "type": "string",
@@ -23,6 +23,56 @@
           "address": { "$ref": "#/$defs/address" },
           "name": { "$ref": "#/$defs/symbol" },
           "description": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "code_seeds": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address", "pointer"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "pointer": { "$ref": "#/$defs/address" }
+        }
+      }
+    },
+    "relocated_code": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "source_start",
+          "source_end",
+          "destination_start",
+          "copy",
+          "execution"
+        ],
+        "properties": {
+          "source_start": { "$ref": "#/$defs/address" },
+          "source_end": { "$ref": "#/$defs/address" },
+          "destination_start": { "$ref": "#/$defs/address" },
+          "copy": { "$ref": "#/$defs/relocation_copy" },
+          "execution": { "$ref": "#/$defs/relocation_execution" }
+        }
+      }
+    },
+    "register_continuations": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address", "observation", "transfer"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "observation": { "$ref": "#/$defs/register_continuation_observation" },
+          "handoff": { "$ref": "#/$defs/address" },
+          "transfer": { "$ref": "#/$defs/address" }
         }
       }
     },
@@ -75,10 +125,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["start", "end", "name"],
+        "required": ["start", "end", "kind", "name"],
         "properties": {
           "start": { "$ref": "#/$defs/address" },
           "end": { "$ref": "#/$defs/address" },
+          "kind": { "enum": ["executable", "non_executable"] },
           "name": { "$ref": "#/$defs/text" }
         }
       }
@@ -95,6 +146,87 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 4294967295
+        }
+      ]
+    },
+    "relocation_copy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "load", "store", "bound"],
+          "properties": {
+            "kind": { "const": "loop" },
+            "load": { "$ref": "#/$defs/address" },
+            "store": { "$ref": "#/$defs/address" },
+            "bound": { "$ref": "#/$defs/address" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "pairs"],
+          "properties": {
+            "kind": { "const": "explicit_words" },
+            "pairs": {
+              "type": "array",
+              "minItems": 1,
+              "items": { "$ref": "#/$defs/relocation_word_copy" }
+            }
+          }
+        }
+      ]
+    },
+    "relocation_word_copy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["load", "store"],
+      "properties": {
+        "load": { "$ref": "#/$defs/address" },
+        "store": { "$ref": "#/$defs/address" }
+      }
+    },
+    "relocation_execution": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "transfer", "continuation"],
+          "properties": {
+            "kind": { "const": "indirect_transfer" },
+            "transfer": { "$ref": "#/$defs/address" },
+            "continuation": { "$ref": "#/$defs/address" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind"],
+          "properties": {
+            "kind": { "const": "exception_vector" }
+          }
+        }
+      ]
+    },
+    "register_continuation_observation": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "instruction"],
+          "properties": {
+            "kind": { "const": "instruction_entry" },
+            "instruction": { "$ref": "#/$defs/address" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "transfer"],
+          "properties": {
+            "kind": { "const": "post_delay" },
+            "transfer": { "$ref": "#/$defs/address" }
+          }
         }
       ]
     },

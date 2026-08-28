@@ -1,0 +1,764 @@
+{
+  "schema_version": 3,
+  "image_sha256": "5c758f4b89dbe5607915c869363af9a231f1a2f4d99baeee7f7fd32739d1d3d0",
+  "functions": [
+    {
+      "address": "0xbfc00200",
+      "name": "reset_entry",
+      "description": "Reset entry targeted by firmware vector slot 0 at 0xbfc00000"
+    },
+    {
+      "address": "0xbfc0c3b4",
+      "name": "nvram_read_word",
+      "description": "Sends SER_READ through CPU_AUX_CONTROL and clocks a 16-bit serial NVRAM word from SER_TO_CPU"
+    },
+    {
+      "address": "0xbfc0c4b8",
+      "name": "nvram_write_word",
+      "description": "Sends SER_WEN, SER_WRITE, and SER_WDS through CPU_AUX_CONTROL while clocking a 16-bit NVRAM word"
+    },
+    {
+      "address": "0xbfc0c624",
+      "name": "nvram_select",
+      "description": "Prepares the serial NVRAM interface and asserts CONSOLE_CS and SERCLK in CPU_AUX_CONTROL"
+    },
+    {
+      "address": "0xbfc0c69c",
+      "name": "nvram_deselect",
+      "description": "Deasserts the serial NVRAM control lines and restores the saved console LED bit"
+    },
+    {
+      "address": "0xbfc0c6f8",
+      "name": "nvram_shift_command",
+      "description": "Shifts a bounded command and address field through CPU_TO_SER while toggling SERCLK"
+    },
+    {
+      "address": "0xbfc0c7ac",
+      "name": "nvram_wait_ready",
+      "description": "Polls SER_TO_CPU with a bounded delay after an NVRAM programming operation"
+    },
+    {
+      "address": "0xbfc0c864",
+      "name": "nvram_read_bytes",
+      "description": "Reads a byte range from 16-bit NVRAM words into the firmware scratch buffer"
+    },
+    {
+      "address": "0xbfc0c9c8",
+      "name": "nvram_read_bytes_into",
+      "description": "Reads a byte range from 16-bit NVRAM words into a caller-provided destination"
+    },
+    {
+      "address": "0xbfc0cb14",
+      "name": "nvram_write_bytes",
+      "description": "Updates a byte range by read-modify-writing the containing 16-bit NVRAM words"
+    },
+    {
+      "address": "0xbfc0e078",
+      "name": "find_device_descriptor",
+      "description": "Searches eight 40-byte PROM device descriptors at 0xbfc34b0c and returns the matching row"
+    },
+    {
+      "address": "0xbfc0e654",
+      "description": "Runtime callback stored at 0xa0382dbc by the reachable store at 0xbfc0e890"
+    },
+    {
+      "address": "0xbfc131ec",
+      "description": "Maintenance-menu callback stored at 0xa03837dc by the reachable store at 0xbfc130fc"
+    },
+    {
+      "address": "0xbfc13224",
+      "description": "Maintenance-menu callback stored at 0xa03837e8 by the reachable store at 0xbfc1311c"
+    },
+    {
+      "address": "0xbfc13364",
+      "description": "Maintenance-menu callback stored at 0xa03837f4 by the reachable store at 0xbfc1313c"
+    },
+    {
+      "address": "0xbfc136a4",
+      "description": "Maintenance-menu callback stored at 0xa038380c by the reachable store at 0xbfc13184"
+    },
+    {
+      "address": "0xbfc136d0",
+      "description": "Maintenance-menu callback stored at 0xa0383800 by the reachable store at 0xbfc1315c"
+    },
+    {
+      "address": "0xbfc00d20",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc012b8",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc029c8",
+      "description": "Return stub immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc06718",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc06b00",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc08410",
+      "description": "Conventional function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc085a0",
+      "description": "Conventional function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc09cf0",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0a190",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0b9cc",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0ba18",
+      "description": "Leaf function boundary immediately following a complete return and delay slot; its masked four-way dispatch is bounded by the sltiu at 0xbfc0ba20"
+    },
+    {
+      "address": "0xbfc0ba68",
+      "description": "Return stub immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0ea64",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0f938",
+      "description": "Return stub at a boundary established by the preceding exception break sequence"
+    },
+    {
+      "address": "0xbfc0f9b0",
+      "description": "KSEG relocation trampoline following the floating-point exception setup sequence"
+    },
+    {
+      "address": "0xbfc1003c",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc105ac",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc11028",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc110b8",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc11d48",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1302c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc14034",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc18248",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1e334",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1e53c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1e5a8",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1fc9c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1ff5c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc20040",
+      "description": "Conventional function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc21aa4",
+      "description": "Return stub immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc21ec0",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc23074",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc23444",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc265d8",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26e94",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc29930",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2ab1c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2b030",
+      "description": "Return stub after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc2b490",
+      "description": "Return stub after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc2ba30",
+      "description": "Conventional function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc2d1e0",
+      "description": "Leaf function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc2d6b0",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2d8f0",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2ea68",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2f078",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc301c4",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc306ac",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc30acc",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc30e90",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc0a2f0",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc10100",
+      "description": "Leaf function entry after alignment padding following a complete return"
+    },
+    {
+      "address": "0xbfc105d4",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc11258",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1304c",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc18290",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1e5e8",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1ff84",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26684",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26ed4",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc29b28",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc2d240",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1061c",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc268bc",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc1064c",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26938",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26aac",
+      "description": "Conventional function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26b30",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26c34",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26d40",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    },
+    {
+      "address": "0xbfc26d54",
+      "description": "Leaf function boundary immediately following a complete return and delay slot"
+    }
+  ],
+  "code_seeds": [
+    { "address": "0xbfc01b08", "pointer": "0xbfc317e8" },
+    { "address": "0xbfc04d98", "pointer": "0xbfc30ed0" },
+    { "address": "0xbfc04dd0", "pointer": "0xbfc30ed4" },
+    { "address": "0xbfc04de0", "pointer": "0xbfc30ed8" },
+    { "address": "0xbfc04df0", "pointer": "0xbfc30edc" },
+    { "address": "0xbfc04e00", "pointer": "0xbfc30ee0" },
+    { "address": "0xbfc04e10", "pointer": "0xbfc30ee4" },
+    { "address": "0xbfc04e20", "pointer": "0xbfc30ee8" },
+    { "address": "0xbfc04e30", "pointer": "0xbfc30eec" },
+    { "address": "0xbfc04e40", "pointer": "0xbfc30ef0" },
+    { "address": "0xbfc04e50", "pointer": "0xbfc30ef4" },
+    { "address": "0xbfc0aeb8", "pointer": "0xbfc30f00" },
+    { "address": "0xbfc0aecc", "pointer": "0xbfc30f10" },
+    { "address": "0xbfc0aee0", "pointer": "0xbfc30f08" },
+    { "address": "0xbfc0aef4", "pointer": "0xbfc30f14" },
+    { "address": "0xbfc0af08", "pointer": "0xbfc30f04" },
+    { "address": "0xbfc0ba48", "pointer": "0xbfc30f20" },
+    { "address": "0xbfc0ba50", "pointer": "0xbfc30f24" },
+    { "address": "0xbfc0ba58", "pointer": "0xbfc30f28" },
+    { "address": "0xbfc0ba60", "pointer": "0xbfc30f2c" },
+    { "address": "0xbfc107e8", "pointer": "0xbfc34b14" },
+    { "address": "0xbfc10cd0", "pointer": "0xbfc34b1c" },
+    { "address": "0xbfc10d08", "pointer": "0xbfc34b18" },
+    { "address": "0xbfc10e50", "pointer": "0xbfc34b20" },
+    { "address": "0xbfc11dc0", "pointer": "0xbfc317c4" },
+    { "address": "0xbfc11ed8", "pointer": "0xbfc317f4" },
+    { "address": "0xbfc141f0", "pointer": "0xbfc31710" },
+    { "address": "0xbfc14540", "pointer": "0xbfc3171c" },
+    { "address": "0xbfc14610", "pointer": "0xbfc3174c" },
+    { "address": "0xbfc14674", "pointer": "0xbfc31728" },
+    { "address": "0xbfc147d0", "pointer": "0xbfc31764" },
+    { "address": "0xbfc149e4", "pointer": "0xbfc31734" },
+    { "address": "0xbfc152dc", "pointer": "0xbfc31770" },
+    { "address": "0xbfc153ec", "pointer": "0xbfc317dc" },
+    { "address": "0xbfc15520", "pointer": "0xbfc31740" },
+    { "address": "0xbfc157e0", "pointer": "0xbfc31758" },
+    { "address": "0xbfc15800", "pointer": "0xbfc31824" },
+    { "address": "0xbfc15830", "pointer": "0xbfc3177c" },
+    { "address": "0xbfc16240", "pointer": "0xbfc31788" },
+    { "address": "0xbfc16490", "pointer": "0xbfc317ac" },
+    { "address": "0xbfc16640", "pointer": "0xbfc30fa0" },
+    { "address": "0xbfc166e0", "pointer": "0xbfc30fb0" },
+    { "address": "0xbfc16728", "pointer": "0xbfc30f30" },
+    { "address": "0xbfc16748", "pointer": "0xbfc30f34" },
+    { "address": "0xbfc16768", "pointer": "0xbfc30f38" },
+    { "address": "0xbfc16788", "pointer": "0xbfc30f3c" },
+    { "address": "0xbfc167a8", "pointer": "0xbfc30f40" },
+    { "address": "0xbfc16828", "pointer": "0xbfc30fbc" },
+    { "address": "0xbfc168e0", "pointer": "0xbfc30f9c" },
+    { "address": "0xbfc16928", "pointer": "0xbfc30f48" },
+    { "address": "0xbfc169e8", "pointer": "0xbfc30f54" },
+    { "address": "0xbfc16a18", "pointer": "0xbfc30f58" },
+    { "address": "0xbfc16ac0", "pointer": "0xbfc30f44" },
+    { "address": "0xbfc16b38", "pointer": "0xbfc30fa4" },
+    { "address": "0xbfc16b70", "pointer": "0xbfc30f64" },
+    { "address": "0xbfc16ba8", "pointer": "0xbfc30f70" },
+    { "address": "0xbfc16bd8", "pointer": "0xbfc30f6c" },
+    { "address": "0xbfc16c08", "pointer": "0xbfc30f78" },
+    { "address": "0xbfc16ca0", "pointer": "0xbfc30fb4" },
+    { "address": "0xbfc16e00", "pointer": "0xbfc30f7c" },
+    { "address": "0xbfc16e18", "pointer": "0xbfc30f80" },
+    { "address": "0xbfc16e30", "pointer": "0xbfc30f84" },
+    { "address": "0xbfc16e48", "pointer": "0xbfc30f88" },
+    { "address": "0xbfc16e60", "pointer": "0xbfc30f98" },
+    { "address": "0xbfc16e78", "pointer": "0xbfc30f8c" },
+    { "address": "0xbfc16ec0", "pointer": "0xbfc30fa8" },
+    { "address": "0xbfc16f00", "pointer": "0xbfc30fac" },
+    { "address": "0xbfc16f40", "pointer": "0xbfc30fc0" },
+    { "address": "0xbfc16f78", "pointer": "0xbfc30f4c" },
+    { "address": "0xbfc16fa0", "pointer": "0xbfc317b8" },
+    { "address": "0xbfc171a0", "pointer": "0xbfc31800" },
+    { "address": "0xbfc17348", "pointer": "0xbfc31818" },
+    { "address": "0xbfc17430", "pointer": "0xbfc317d0" },
+    { "address": "0xbfc17510", "pointer": "0xbfc3180c" },
+    { "address": "0xbfc1dcf8", "pointer": "0xbfc30fd0" },
+    { "address": "0xbfc1dd0c", "pointer": "0xbfc30fec" },
+    { "address": "0xbfc1dd28", "pointer": "0xbfc30ff0" },
+    { "address": "0xbfc1dd44", "pointer": "0xbfc30ff4" },
+    { "address": "0xbfc1e06c", "pointer": "0xbfc31014" },
+    { "address": "0xbfc1e0c0", "pointer": "0xbfc3101c" },
+    { "address": "0xbfc1e0d0", "pointer": "0xbfc31028" },
+    { "address": "0xbfc1e104", "pointer": "0xbfc31018" },
+    { "address": "0xbfc1e160", "pointer": "0xbfc30ff8" },
+    { "address": "0xbfc1e198", "pointer": "0xbfc3100c" },
+    { "address": "0xbfc22248", "pointer": "0xbfc31030" },
+    { "address": "0xbfc22264", "pointer": "0xbfc31034" },
+    { "address": "0xbfc22280", "pointer": "0xbfc31040" },
+    { "address": "0xbfc2228c", "pointer": "0xbfc31038" },
+    { "address": "0xbfc22298", "pointer": "0xbfc3103c" },
+    { "address": "0xbfc223b4", "pointer": "0xbfc34b40" },
+    { "address": "0xbfc225d0", "pointer": "0xbfc34b48" },
+    { "address": "0xbfc23aac", "pointer": "0xbfc34b70" },
+    { "address": "0xbfc23b98", "pointer": "0xbfc34b68" },
+    { "address": "0xbfc24360", "pointer": "0xbfc34b88" },
+    { "address": "0xbfc24520", "pointer": "0xbfc34b8c" },
+    { "address": "0xbfc24668", "pointer": "0xbfc34b90" },
+    { "address": "0xbfc248d0", "pointer": "0xbfc34b98" },
+    { "address": "0xbfc24a30", "pointer": "0xbfc34b94" },
+    { "address": "0xbfc24c84", "pointer": "0xbfc34bb4" },
+    { "address": "0xbfc24f34", "pointer": "0xbfc34bbc" },
+    { "address": "0xbfc24fa4", "pointer": "0xbfc34bb8" },
+    { "address": "0xbfc250d8", "pointer": "0xbfc34bc0" },
+    { "address": "0xbfc251ec", "pointer": "0xbfc34bb0" },
+    { "address": "0xbfc26fe4", "pointer": "0xbfc3115c" },
+    { "address": "0xbfc27190", "pointer": "0xbfc31158" },
+    { "address": "0xbfc2729c", "pointer": "0xbfc3114c" },
+    { "address": "0xbfc27304", "pointer": "0xbfc31150" },
+    { "address": "0xbfc27360", "pointer": "0xbfc31050" },
+    { "address": "0xbfc27390", "pointer": "0xbfc31094" },
+    { "address": "0xbfc273a4", "pointer": "0xbfc3107c" },
+    { "address": "0xbfc273b8", "pointer": "0xbfc31080" },
+    { "address": "0xbfc273dc", "pointer": "0xbfc3109c" },
+    { "address": "0xbfc273f0", "pointer": "0xbfc31154" },
+    { "address": "0xbfc2740c", "pointer": "0xbfc31148" },
+    { "address": "0xbfc27424", "pointer": "0xbfc31164" },
+    { "address": "0xbfc2749c", "pointer": "0xbfc31120" },
+    { "address": "0xbfc274b0", "pointer": "0xbfc31124" },
+    { "address": "0xbfc274c4", "pointer": "0xbfc31128" },
+    { "address": "0xbfc274d8", "pointer": "0xbfc3112c" },
+    { "address": "0xbfc274ec", "pointer": "0xbfc31130" },
+    { "address": "0xbfc27740", "pointer": "0xbfc31134" },
+    { "address": "0xbfc27760", "pointer": "0xbfc31144" },
+    { "address": "0xbfc2777c", "pointer": "0xbfc31054" },
+    { "address": "0xbfc279cc", "pointer": "0xbfc31194" },
+    { "address": "0xbfc27a2c", "pointer": "0xbfc31190" },
+    { "address": "0xbfc27a4c", "pointer": "0xbfc311ac" },
+    { "address": "0xbfc27a6c", "pointer": "0xbfc3118c" },
+    { "address": "0xbfc27a8c", "pointer": "0xbfc31184" },
+    { "address": "0xbfc27ad0", "pointer": "0xbfc3119c" },
+    { "address": "0xbfc27be8", "pointer": "0xbfc31188" },
+    { "address": "0xbfc27c08", "pointer": "0xbfc31198" },
+    { "address": "0xbfc27c5c", "pointer": "0xbfc311a0" },
+    { "address": "0xbfc27d1c", "pointer": "0xbfc311b4" },
+    { "address": "0xbfc27da8", "pointer": "0xbfc31168" },
+    { "address": "0xbfc27dbc", "pointer": "0xbfc31174" },
+    { "address": "0xbfc27e30", "pointer": "0xbfc31180" },
+    { "address": "0xbfc27ffc", "pointer": "0xbfc311a8" },
+    { "address": "0xbfc28050", "pointer": "0xbfc311a4" },
+    { "address": "0xbfc2841c", "pointer": "0xbfc34bdc" },
+    { "address": "0xbfc2850c", "pointer": "0xbfc34be4" },
+    { "address": "0xbfc2857c", "pointer": "0xbfc34be0" },
+    { "address": "0xbfc28654", "pointer": "0xbfc34be8" },
+    { "address": "0xbfc28720", "pointer": "0xbfc34bd8" },
+    { "address": "0xbfc28b04", "pointer": "0xbfc311c4" },
+    { "address": "0xbfc28b0c", "pointer": "0xbfc311c0" },
+    { "address": "0xbfc28f38", "pointer": "0xbfc311f4" },
+    { "address": "0xbfc28f4c", "pointer": "0xbfc311e0" },
+    { "address": "0xbfc28f64", "pointer": "0xbfc311ec" },
+    { "address": "0xbfc28f78", "pointer": "0xbfc311e4" },
+    { "address": "0xbfc28fb4", "pointer": "0xbfc3120c" },
+    { "address": "0xbfc2906c", "pointer": "0xbfc31204" },
+    { "address": "0xbfc2908c", "pointer": "0xbfc31208" },
+    { "address": "0xbfc29110", "pointer": "0xbfc31210" },
+    { "address": "0xbfc2914c", "pointer": "0xbfc31214" },
+    { "address": "0xbfc29190", "pointer": "0xbfc31218" },
+    { "address": "0xbfc29234", "pointer": "0xbfc31254" },
+    { "address": "0xbfc2925c", "pointer": "0xbfc3121c" },
+    { "address": "0xbfc29338", "pointer": "0xbfc31220" },
+    { "address": "0xbfc29370", "pointer": "0xbfc31224" },
+    { "address": "0xbfc29438", "pointer": "0xbfc31228" },
+    { "address": "0xbfc294ac", "pointer": "0xbfc3122c" },
+    { "address": "0xbfc2af90", "pointer": "0xbfc34c20" },
+    { "address": "0xbfc2afe0", "pointer": "0xbfc34c48" },
+    { "address": "0xbfc2b038", "pointer": "0xbfc34d70" },
+    { "address": "0xbfc2b228", "pointer": "0xbfc34d74" },
+    { "address": "0xbfc2b3d4", "pointer": "0xbfc34d80" },
+    { "address": "0xbfc2b498", "pointer": "0xbfc34d8c" },
+    { "address": "0xbfc2b5a0", "pointer": "0xbfc34d90" },
+    { "address": "0xbfc2b828", "pointer": "0xbfc34d9c" },
+    { "address": "0xbfc2ba7c", "pointer": "0xbfc34dc4" },
+    { "address": "0xbfc2c320", "pointer": "0xbfc34dc8" },
+    { "address": "0xbfc2c544", "pointer": "0xbfc34dd4" },
+    { "address": "0xbfc2d5f0", "pointer": "0xbfc31260" },
+    { "address": "0xbfc2d5fc", "pointer": "0xbfc31264" },
+    { "address": "0xbfc2d61c", "pointer": "0xbfc31268" },
+    { "address": "0xbfc2d644", "pointer": "0xbfc3126c" },
+    { "address": "0xbfc2dec0", "pointer": "0xbfc3db9c" },
+    { "address": "0xbfc2dee4", "pointer": "0xbfc3db84" },
+    { "address": "0xbfc2dfc8", "pointer": "0xbfc3db88" },
+    { "address": "0xbfc2e000", "pointer": "0xbfc3db8c" },
+    { "address": "0xbfc2e060", "pointer": "0xbfc3db90" },
+    { "address": "0xbfc2e0b0", "pointer": "0xbfc3db98" },
+    { "address": "0xbfc2e0c8", "pointer": "0xbfc3db94" },
+    { "address": "0xbfc2e288", "pointer": "0xbfc312ac" },
+    { "address": "0xbfc2e298", "pointer": "0xbfc312a8" },
+    { "address": "0xbfc2e2a8", "pointer": "0xbfc312a4" },
+    { "address": "0xbfc2e2b8", "pointer": "0xbfc312a0" },
+    { "address": "0xbfc2e2c8", "pointer": "0xbfc3129c" },
+    { "address": "0xbfc2e2d8", "pointer": "0xbfc31298" },
+    { "address": "0xbfc2e2e8", "pointer": "0xbfc31294" },
+    { "address": "0xbfc2e2f8", "pointer": "0xbfc31290" },
+    { "address": "0xbfc2e308", "pointer": "0xbfc3128c" },
+    { "address": "0xbfc2e318", "pointer": "0xbfc31288" },
+    { "address": "0xbfc2e328", "pointer": "0xbfc31284" },
+    { "address": "0xbfc2e338", "pointer": "0xbfc31280" },
+    { "address": "0xbfc2e348", "pointer": "0xbfc3127c" },
+    { "address": "0xbfc2e358", "pointer": "0xbfc31278" },
+    { "address": "0xbfc2e368", "pointer": "0xbfc31274" },
+    { "address": "0xbfc2e378", "pointer": "0xbfc31270" },
+    { "address": "0xbfc2e43c", "pointer": "0xbfc3db80" },
+    { "address": "0xbfc2e460", "pointer": "0xbfc3dba4" },
+    { "address": "0xbfc2e598", "pointer": "0xbfc3dba8" },
+    { "address": "0xbfc2e5ec", "pointer": "0xbfc3dbac" },
+    { "address": "0xbfc2e628", "pointer": "0xbfc3dbb0" },
+    { "address": "0xbfc2e68c", "pointer": "0xbfc3dbb4" },
+    { "address": "0xbfc2e6d4", "pointer": "0xbfc3dbb8" },
+    { "address": "0xbfc2e7d4", "pointer": "0xbfc3dbbc" },
+    { "address": "0xbfc2e81c", "pointer": "0xbfc3dbc0" },
+    { "address": "0xbfc2e830", "pointer": "0xbfc3ce60" },
+    { "address": "0xbfc2e86c", "pointer": "0xbfc3ce64" },
+    { "address": "0xbfc2e888", "pointer": "0xbfc3ce68" }
+  ],
+  "relocated_code": [
+    {
+      "source_start": "0xbfc00950",
+      "source_end": "0xbfc00978",
+      "destination_start": "0xa0000000",
+      "copy": {
+        "kind": "loop",
+        "load": "0xbfc00918",
+        "store": "0xbfc0092c",
+        "bound": "0xbfc00920"
+      },
+      "execution": {
+        "kind": "indirect_transfer",
+        "transfer": "0xbfc00940",
+        "continuation": "0xbfc00948"
+      }
+    },
+    {
+      "source_start": "0xbfc0f924",
+      "source_end": "0xbfc0f934",
+      "destination_start": "0x80000000",
+      "copy": {
+        "kind": "explicit_words",
+        "pairs": [
+          { "load": "0xbfc0ffbc", "store": "0xbfc0ffc4" },
+          { "load": "0xbfc0ffc8", "store": "0xbfc0ffd0" },
+          { "load": "0xbfc0ffd4", "store": "0xbfc0ffdc" },
+          { "load": "0xbfc0ffe0", "store": "0xbfc0ffe8" }
+        ]
+      },
+      "execution": { "kind": "exception_vector" }
+    },
+    {
+      "source_start": "0xbfc0f914",
+      "source_end": "0xbfc0f924",
+      "destination_start": "0x80000080",
+      "copy": {
+        "kind": "explicit_words",
+        "pairs": [
+          { "load": "0xbfc0fff4", "store": "0xbfc10000" },
+          { "load": "0xbfc10004", "store": "0xbfc1000c" },
+          { "load": "0xbfc10010", "store": "0xbfc10018" },
+          { "load": "0xbfc1001c", "store": "0xbfc10028" }
+        ]
+      },
+      "execution": { "kind": "exception_vector" }
+    }
+  ],
+  "register_continuations": [
+    {
+      "address": "0xbfc029f0",
+      "observation": {
+        "kind": "post_delay",
+        "transfer": "0xbfc00310"
+      },
+      "handoff": "0xbfc004a0",
+      "transfer": "0xbfc004a8"
+    },
+    {
+      "address": "0xbfc03234",
+      "observation": {
+        "kind": "instruction_entry",
+        "instruction": "0xbfc03084"
+      },
+      "handoff": "0xbfc004a0",
+      "transfer": "0xbfc004a8"
+    }
+  ],
+  "labels": [
+    {
+      "address": "0xbfc00950",
+      "name": "relocated_clear_loop_source"
+    },
+    {
+      "address": "0xbfc0f90c",
+      "name": "exception_restore_jump"
+    },
+    {
+      "address": "0xbfc30ed0",
+      "name": "switch_table_04d90"
+    },
+    {
+      "address": "0xbfc34d34",
+      "name": "driver_method_records"
+    },
+    {
+      "address": "0xbfc34b0c",
+      "name": "device_descriptor_records"
+    },
+    {
+      "address": "0xbfc34d30",
+      "name": "device_descriptor_count"
+    }
+  ],
+  "comments": [
+    {
+      "address": "0xbfc00918",
+      "text": "Copy the annotated PROM instruction range to 0xa0000000 one word at a time."
+    },
+    {
+      "address": "0xbfc00940",
+      "text": "Enter the runtime-relocated code; the delay slot supplies 0xbfc00948 as its continuation."
+    },
+    {
+      "address": "0xbfc04d70",
+      "text": "Unsigned bound check for the ten-entry jump table at 0xbfc30ed0."
+    },
+    {
+      "address": "0xbfc0d634",
+      "text": "Load one method field from six 28-byte PROM records beginning at 0xbfc34d34."
+    },
+    {
+      "address": "0xbfc0f90c",
+      "text": "Jump to the restored exception PC while rfe executes in the architectural delay slot."
+    },
+    {
+      "address": "0xbfc0c408",
+      "text": "SER_READ command value from IP12nvram.h; the following loop clocks 16 data bits from SER_TO_CPU."
+    },
+    {
+      "address": "0xbfc0c508",
+      "text": "SER_WEN command value enables the serial NVRAM programming sequence."
+    },
+    {
+      "address": "0xbfc0c530",
+      "text": "SER_WRITE command value precedes the 16-bit word shifted through CPU_TO_SER."
+    },
+    {
+      "address": "0xbfc0c5e0",
+      "text": "SER_WDS command value disables serial NVRAM programming after the write completes."
+    },
+    {
+      "address": "0xbfc0c624",
+      "text": "CPU_AUX_CONTROL supplies SER_TO_CPU, CPU_TO_SER, SERCLK, CONSOLE_CS, and the shared console LED state."
+    },
+    {
+      "address": "0xbfc0e078",
+      "text": "Iterate eight 40-byte device descriptors beginning at device_descriptor_records."
+    }
+  ],
+  "data_ranges": [
+    {
+      "start": "0xbfc30ed0",
+      "end": "0xbfc30ef8",
+      "kind": "data",
+      "name": "switch_table_04d90"
+    },
+    {
+      "start": "0xbfc30f00",
+      "end": "0xbfc30f18",
+      "kind": "data",
+      "name": "switch_table_0aeb0"
+    },
+    {
+      "start": "0xbfc34d34",
+      "end": "0xbfc34ddc",
+      "kind": "data",
+      "name": "driver_method_records"
+    },
+    {
+      "start": "0xbfc34b0c",
+      "end": "0xbfc34c4c",
+      "kind": "data",
+      "name": "device_descriptor_records"
+    }
+  ],
+  "regions": [
+    {
+      "start": "0xbfc00000",
+      "end": "0xbfc00200",
+      "kind": "executable",
+      "name": "Firmware vectors"
+    },
+    {
+      "start": "0xbfc00200",
+      "end": "0xbfc30ed0",
+      "kind": "executable",
+      "name": "Firmware text and embedded tables"
+    },
+    {
+      "start": "0xbfc30ed0",
+      "end": "0xbfc40000",
+      "kind": "non_executable",
+      "name": "Firmware read-only data"
+    }
+  ]
+}

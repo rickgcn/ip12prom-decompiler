@@ -1,5 +1,6 @@
-//! WSL-hosted GNU MIPS build and bit-identical round-trip verification.
+//! Native GNU MIPS build and bit-identical round-trip verification.
 
+use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
@@ -10,14 +11,9 @@ use thiserror::Error;
 use crate::address::ImageOffset;
 use crate::image::{CanonicalImage, IP12_PROM_SIZE, ImageError, PromImage, sha256_hex};
 
-/// Default WSL distribution containing the GNU MIPS binutils.
-pub const DEFAULT_WSL_DISTRIBUTION: &str = "Ubuntu-24.04";
-
-/// Absolute tool names and WSL distribution used for verification.
+/// Absolute GNU MIPS tool names used for verification.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ToolchainConfig {
-    /// WSL distribution name.
-    pub wsl_distribution: String,
     /// Big-endian-capable MIPS assembler.
     pub assembler: String,
     /// MIPS linker.
@@ -29,7 +25,6 @@ pub struct ToolchainConfig {
 impl Default for ToolchainConfig {
     fn default() -> Self {
         Self {
-            wsl_distribution: DEFAULT_WSL_DISTRIBUTION.to_owned(),
             assembler: "/usr/bin/mips-linux-gnu-as".to_owned(),
             linker: "/usr/bin/mips-linux-gnu-ld".to_owned(),
             objcopy: "/usr/bin/mips-linux-gnu-objcopy".to_owned(),
@@ -64,13 +59,7 @@ pub enum ToolchainError {
         /// File-system error.
         source: std::io::Error,
     },
-    /// A Windows path cannot be represented as a mounted WSL drive path.
-    #[error("path {path} is not an absolute Windows drive path")]
-    UnsupportedPath {
-        /// Unsupported path.
-        path: String,
-    },
-    /// WSL or a configured tool could not be started.
+    /// A configured tool could not be started.
     #[error("failed to start {tool}: {source}")]
     Spawn {
         /// Logical tool name.
@@ -132,8 +121,6 @@ pub struct ToolVersions {
 pub struct RoundTripReport {
     /// Report schema version.
     pub schema_version: u32,
-    /// WSL distribution used for the build.
-    pub wsl_distribution: String,
     /// Exact tool version lines.
     pub tools: ToolVersions,
     /// Expected canonical hash.
@@ -171,9 +158,9 @@ impl RoundTripReport {
 ///
 /// # Errors
 ///
-/// Returns [`ToolchainError`] when paths cannot be mapped to WSL, a tool fails,
-/// an expected file cannot be read or written, or extraction has the wrong
-/// fixed PROM size. Byte mismatches are represented in the returned report.
+/// Returns [`ToolchainError`] when a native tool fails, an expected file cannot
+/// be read or written, or extraction has the wrong fixed PROM size. Byte
+/// mismatches are represented in the returned report.
 pub fn verify(
     output: &Path,
     image: &PromImage,
@@ -193,45 +180,46 @@ pub fn verify(
     let elf = build.join("prom.elf");
     let canonical_path = build.join("prom.canonical.bin");
     let raw_path = build.join("prom.raw.bin");
-    let paths = WslPaths {
-        source: to_wsl_path(&source)?,
-        linker_script: to_wsl_path(&linker_script)?,
-        object: to_wsl_path(&object)?,
-        elf: to_wsl_path(&elf)?,
-        canonical: to_wsl_path(&canonical_path)?,
-    };
-
     let tools = ToolVersions {
-        assembler: tool_version(config, &config.assembler, "assembler")?,
-        linker: tool_version(config, &config.linker, "linker")?,
-        objcopy: tool_version(config, &config.objcopy, "objcopy")?,
+        assembler: tool_version(&config.assembler, "assembler")?,
+        linker: tool_version(&config.linker, "linker")?,
+        objcopy: tool_version(&config.objcopy, "objcopy")?,
     };
-    run_wsl(
-        config,
+    run_tool(
         &config.assembler,
         "assembler",
-        &["-EB", "-mips1", "-32", "-o", &paths.object, &paths.source],
+        &[
+            OsStr::new("-EB"),
+            OsStr::new("-mips1"),
+            OsStr::new("-32"),
+            OsStr::new("-o"),
+            object.as_os_str(),
+            source.as_os_str(),
+        ],
     )?;
-    run_wsl(
-        config,
+    run_tool(
         &config.linker,
         "linker",
         &[
-            "-EB",
-            "-m",
-            "elf32btsmip",
-            "-T",
-            &paths.linker_script,
-            "-o",
-            &paths.elf,
-            &paths.object,
+            OsStr::new("-EB"),
+            OsStr::new("-m"),
+            OsStr::new("elf32btsmip"),
+            OsStr::new("-T"),
+            linker_script.as_os_str(),
+            OsStr::new("-o"),
+            elf.as_os_str(),
+            object.as_os_str(),
         ],
     )?;
-    run_wsl(
-        config,
+    run_tool(
         &config.objcopy,
         "objcopy",
-        &["-O", "binary", &paths.elf, &paths.canonical],
+        &[
+            OsStr::new("-O"),
+            OsStr::new("binary"),
+            elf.as_os_str(),
+            canonical_path.as_os_str(),
+        ],
     )?;
 
     let rebuilt_canonical = read_file(&canonical_path)?;
@@ -250,8 +238,7 @@ pub fn verify(
     let canonical_mismatch = first_mismatch(image.canonical().bytes(), &rebuilt_canonical);
     let raw_mismatch = first_mismatch(image.raw().bytes(), rebuilt_raw.bytes());
     Ok(RoundTripReport {
-        schema_version: 1,
-        wsl_distribution: config.wsl_distribution.clone(),
+        schema_version: 2,
         tools,
         expected_canonical_sha256: image.canonical_sha256().to_owned(),
         rebuilt_canonical_sha256: sha256_hex(&rebuilt_canonical),
@@ -264,20 +251,8 @@ pub fn verify(
     })
 }
 
-struct WslPaths {
-    source: String,
-    linker_script: String,
-    object: String,
-    elf: String,
-    canonical: String,
-}
-
-fn tool_version(
-    config: &ToolchainConfig,
-    program: &str,
-    logical_name: &str,
-) -> Result<String, ToolchainError> {
-    let output = run_wsl(config, program, logical_name, &["--version"])?;
+fn tool_version(program: &str, logical_name: &str) -> Result<String, ToolchainError> {
+    let output = run_tool(program, logical_name, &[OsStr::new("--version")])?;
     Ok(String::from_utf8_lossy(&output.stdout)
         .lines()
         .next()
@@ -286,14 +261,12 @@ fn tool_version(
         .to_owned())
 }
 
-fn run_wsl(
-    config: &ToolchainConfig,
+fn run_tool(
     program: &str,
     logical_name: &str,
-    arguments: &[&str],
+    arguments: &[&OsStr],
 ) -> Result<Output, ToolchainError> {
-    let output = Command::new("wsl.exe")
-        .args(["-d", &config.wsl_distribution, "--", program])
+    let output = Command::new(program)
         .args(arguments)
         .output()
         .map_err(|source| ToolchainError::Spawn {
@@ -344,27 +317,6 @@ fn read_file(path: &Path) -> Result<Vec<u8>, ToolchainError> {
     })
 }
 
-fn to_wsl_path(path: &Path) -> Result<String, ToolchainError> {
-    windows_path_to_wsl(&path.display().to_string())
-}
-
-fn windows_path_to_wsl(path: &str) -> Result<String, ToolchainError> {
-    let normalized = path.strip_prefix(r"\\?\").unwrap_or(path);
-    let bytes = normalized.as_bytes();
-    if bytes.len() < 3
-        || !bytes[0].is_ascii_alphabetic()
-        || bytes[1] != b':'
-        || !matches!(bytes[2], b'\\' | b'/')
-    {
-        return Err(ToolchainError::UnsupportedPath {
-            path: path.to_owned(),
-        });
-    }
-    let drive = char::from(bytes[0]).to_ascii_lowercase();
-    let remainder = normalized[3..].replace('\\', "/");
-    Ok(format!("/mnt/{drive}/{remainder}"))
-}
-
 fn first_mismatch(expected: &[u8], actual: &[u8]) -> Option<ByteMismatch> {
     let shared = expected.len().min(actual.len());
     let offset = expected[..shared]
@@ -381,16 +333,8 @@ fn first_mismatch(expected: &[u8], actual: &[u8]) -> Option<ByteMismatch> {
 
 #[cfg(test)]
 mod tests {
-    use super::{first_mismatch, windows_path_to_wsl};
+    use super::first_mismatch;
     use crate::address::ImageOffset;
-
-    #[test]
-    fn maps_windows_drive_path_without_shell_quoting() {
-        assert_eq!(
-            windows_path_to_wsl(r"C:\Users\Example Dir\prom.S").unwrap(),
-            "/mnt/c/Users/Example Dir/prom.S"
-        );
-    }
 
     #[test]
     fn reports_first_byte_or_length_mismatch() {

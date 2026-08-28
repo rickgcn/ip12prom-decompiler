@@ -91,6 +91,7 @@ pub struct ArtifactRecord {
 pub fn write_analysis(output: &Path, report: &AnalysisReport) -> Result<(), ArtifactError> {
     create_directory(output)?;
     write_json(&output.join("analysis.json"), "analysis.json", report)?;
+    write_json(&output.join("audit.json"), "audit.json", &report.audit)?;
     write_json(
         &output.join("diagnostics.json"),
         "diagnostics.json",
@@ -141,7 +142,7 @@ pub fn finalize_manifest(
     report: &AnalysisReport,
     profile: ArtifactProfile,
 ) -> Result<ArtifactManifest, ArtifactError> {
-    let mut paths = vec!["analysis.json", "diagnostics.json", "map.svg"];
+    let mut paths = vec!["analysis.json", "audit.json", "diagnostics.json", "map.svg"];
     if matches!(
         profile,
         ArtifactProfile::Decompilation | ArtifactProfile::Verification
@@ -255,6 +256,7 @@ fn render_map(report: &AnalysisReport) -> String {
     let legend = [
         (ContentKind::Instruction, "instruction"),
         (ContentKind::Data, "data"),
+        (ContentKind::OpaqueData, "opaque data"),
         (ContentKind::String, "string"),
         (ContentKind::Padding, "padding"),
         (ContentKind::Unknown, "unknown"),
@@ -291,6 +293,7 @@ const fn content_color(kind: ContentKind) -> &'static str {
     match kind {
         ContentKind::Instruction => "#60a5fa",
         ContentKind::Data => "#f59e0b",
+        ContentKind::OpaqueData => "#f97316",
         ContentKind::String => "#34d399",
         ContentKind::Padding => "#6b7280",
         ContentKind::Unknown => "#a78bfa",

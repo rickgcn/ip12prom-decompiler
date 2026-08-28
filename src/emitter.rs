@@ -197,15 +197,16 @@ fn emitted_instruction(
         return Some(canonical);
     };
     let label = symbols.by_address.get(&target)?.iter().next()?;
+    if instruction.class == crate::mips::InstructionClass::Branch {
+        let (registers, _) = instruction.operands.rsplit_once(", ")?;
+        return Some(format!("{} {registers}, {label}", instruction.mnemonic));
+    }
     match instruction.flow {
-        crate::mips::Flow::Conditional { .. } => {
-            let (registers, _) = instruction.operands.rsplit_once(", ")?;
-            Some(format!("{} {registers}, {label}", instruction.mnemonic))
-        }
         crate::mips::Flow::DirectJump { .. } | crate::mips::Flow::DirectCall { .. } => {
             Some(format!("{} {label}", instruction.mnemonic))
         }
         crate::mips::Flow::Sequential
+        | crate::mips::Flow::Conditional { .. }
         | crate::mips::Flow::IndirectJump { .. }
         | crate::mips::Flow::IndirectCall { .. }
         | crate::mips::Flow::Exception => Some(canonical),
@@ -260,6 +261,7 @@ fn content_description(kind: ContentKind) -> &'static str {
         ContentKind::Unknown => "unclassified bytes",
         ContentKind::Instruction => "instruction bits",
         ContentKind::Data => "data",
+        ContentKind::OpaqueData => "opaque non-executable data",
         ContentKind::String => "string bytes",
         ContentKind::Padding => "padding",
     }
@@ -295,10 +297,29 @@ fn linker_script() -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::sanitize_comment;
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use super::{EmissionSymbols, emitted_instruction, sanitize_comment};
+    use crate::address::VirtualAddress;
+    use crate::mips::decode;
 
     #[test]
     fn source_comments_remain_single_line() {
         assert_eq!(sanitize_comment("first\nsecond"), "first second");
+    }
+
+    #[test]
+    fn unconditional_equal_branch_retains_register_operands() {
+        let address = VirtualAddress::new(0xbfc0_0248);
+        let instruction = decode(address, 0x1000_ffff);
+        let symbols = EmissionSymbols {
+            by_address: BTreeMap::from([(address, BTreeSet::from(["loop".to_owned()]))]),
+            function_names: BTreeSet::new(),
+        };
+
+        assert_eq!(
+            emitted_instruction(&instruction, &symbols).as_deref(),
+            Some("beq $zero, $zero, loop")
+        );
     }
 }

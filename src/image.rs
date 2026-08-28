@@ -254,6 +254,19 @@ impl PromImage {
             .address_for(offset)
     }
 
+    /// Normalizes a mapped physical, KSEG0, or KSEG1 PROM address to the
+    /// execution mapping.
+    #[must_use]
+    pub fn execution_address(&self, address: VirtualAddress) -> Option<VirtualAddress> {
+        if self.resolve_in(IP12_EXECUTION_REGION, address).is_some() {
+            return Some(address);
+        }
+        let physical = Self::physical_address(address)?;
+        let location =
+            self.resolve_in(IP12_PHYSICAL_REGION, VirtualAddress::new(physical.value()))?;
+        self.address_in(IP12_EXECUTION_REGION, location.image_offset)
+    }
+
     /// Converts a KSEG0 or KSEG1 address to its physical address.
     #[must_use]
     pub const fn physical_address(address: VirtualAddress) -> Option<PhysicalAddress> {
@@ -339,6 +352,21 @@ mod tests {
                 .unwrap()
                 .value(),
             0x1fa0_0000
+        );
+    }
+
+    #[test]
+    fn prom_aliases_normalize_to_the_execution_mapping() {
+        let image = PromImage::from_bytes(vec![0; IP12_PROM_SIZE]).unwrap();
+        for alias in [0x1fc0_1234, 0x9fc0_1234, 0xbfc0_1234] {
+            assert_eq!(
+                image.execution_address(VirtualAddress::new(alias)),
+                Some(VirtualAddress::new(0xbfc0_1234))
+            );
+        }
+        assert_eq!(
+            image.execution_address(VirtualAddress::new(0xbfc4_0000)),
+            None
         );
     }
 }

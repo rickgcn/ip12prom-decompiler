@@ -13,20 +13,20 @@ const CORPUS: [(&str, &str, usize, usize); 3] = [
     (
         "070-8088-001__a.u56",
         "512aa943f3b21c52e4a5725a7c5fb0eb8779aaa012e2de2d165d2bf0388dba43",
-        27_468,
-        407,
+        27_801,
+        411,
     ),
     (
         "ip12prom.070-8088-002.u56",
         "5c758f4b89dbe5607915c869363af9a231f1a2f4d99baeee7f7fd32739d1d3d0",
-        28_056,
-        408,
+        28_333,
+        412,
     ),
     (
         "ip12prom.070-8088-xxx.u56",
         "5752bcaf7d66776acc87728ee7cf4669e284b0a12f3535451ddddcf73dc18224",
-        27_703,
-        412,
+        28_042,
+        416,
     ),
 ];
 
@@ -53,7 +53,7 @@ fn analyzes_every_available_local_corpus_image() {
 }
 
 #[test]
-#[ignore = "requires the local PROM corpus and WSL GNU MIPS binutils"]
+#[ignore = "requires the local PROM corpus and native GNU MIPS binutils"]
 fn round_trips_every_local_corpus_image_with_gnu_binutils() {
     let directory = corpus_directory().expect("local IP12 PROM corpus is unavailable");
     let temporary = tempfile::tempdir().unwrap();

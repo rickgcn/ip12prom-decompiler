@@ -11,7 +11,7 @@ use crate::address::VirtualAddress;
 use crate::image::{IP12_EXECUTION_BASE, IP12_PROM_SIZE, PromImage};
 
 /// Supported annotation document schema.
-pub const ANNOTATION_SCHEMA_VERSION: u32 = 1;
+pub const ANNOTATION_SCHEMA_VERSION: u32 = 3;
 
 /// Errors raised while reading or validating strict annotations.
 #[derive(Debug, Error)]
@@ -91,6 +91,14 @@ pub enum AnnotationError {
         /// Second zero-based entry index.
         second: usize,
     },
+    /// Descriptive regions overlap and therefore define conflicting policy.
+    #[error("region annotations {first} and {second} overlap")]
+    OverlappingRegions {
+        /// First zero-based entry index.
+        first: usize,
+        /// Second zero-based entry index.
+        second: usize,
+    },
     /// A symbol cannot be emitted as a GNU assembler label.
     #[error("{kind} annotation {index} has invalid symbol name {name:?}")]
     InvalidSymbol {
@@ -125,6 +133,18 @@ pub enum AnnotationError {
         /// Duplicated address.
         address: VirtualAddress,
     },
+    /// A code seed's cited pointer word does not contain its target address.
+    #[error("code-seed annotation {index} pointer at {pointer} contains {actual}, not {expected}")]
+    CodeSeedPointerMismatch {
+        /// Zero-based code-seed index.
+        index: usize,
+        /// Address of the cited pointer word.
+        pointer: VirtualAddress,
+        /// Target required by the annotation.
+        expected: VirtualAddress,
+        /// Raw value read from the cited pointer word.
+        actual: VirtualAddress,
+    },
     /// Descriptive text is present but empty or whitespace-only.
     #[error("{kind} annotation {index} field {field} must not be empty")]
     EmptyText {
@@ -147,13 +167,22 @@ pub enum AnnotationError {
 #[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct AnnotationFile {
-    /// Schema version, currently `1`.
+    /// Schema version, currently `3`.
     pub schema_version: u32,
     /// SHA-256 hash of device-layout input bytes.
     pub image_sha256: String,
     /// Manually identified function entries.
     #[serde(default)]
     pub functions: Vec<FunctionAnnotation>,
+    /// Non-function code roots backed by exact PROM pointer words.
+    #[serde(default)]
+    pub code_seeds: Vec<CodeSeedAnnotation>,
+    /// PROM code copied to another address space and executed there.
+    #[serde(default)]
+    pub relocated_code: Vec<RelocatedCodeAnnotation>,
+    /// PROM continuations carried across asynchronous register-preserving paths.
+    #[serde(default)]
+    pub register_continuations: Vec<RegisterContinuationAnnotation>,
     /// Emitted labels.
     #[serde(default)]
     pub labels: Vec<LabelAnnotation>,
@@ -231,12 +260,121 @@ impl AnnotationFile {
             schema_version: ANNOTATION_SCHEMA_VERSION,
             image_sha256: image.raw_sha256().to_owned(),
             functions: Vec::new(),
+            code_seeds: Vec::new(),
+            relocated_code: Vec::new(),
+            register_continuations: Vec::new(),
             labels: Vec::new(),
             comments: Vec::new(),
             data_ranges: Vec::new(),
             regions: Vec::new(),
         }
     }
+}
+
+/// A non-function code root backed by an exact PROM pointer word.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CodeSeedAnnotation {
+    /// Code address reached by tracing from this seed.
+    pub address: VirtualAddress,
+    /// PROM word whose value normalizes exactly to `address`.
+    pub pointer: VirtualAddress,
+}
+
+/// A PROM instruction range copied to runtime memory and executed there.
+///
+/// The cited instructions are checked against decoded memory operations,
+/// propagated constants, transfer targets, and delay-slot state before the
+/// annotation is accepted by the analysis pipeline.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelocatedCodeAnnotation {
+    /// Inclusive start of the instruction bytes in the PROM.
+    pub source_start: VirtualAddress,
+    /// Exclusive end of the instruction bytes in the PROM.
+    pub source_end: VirtualAddress,
+    /// First runtime destination byte receiving `source_start`.
+    pub destination_start: VirtualAddress,
+    /// Evidence establishing how the complete byte range is copied.
+    pub copy: RelocationCopyAnnotation,
+    /// Evidence establishing how the relocated bytes execute.
+    pub execution: RelocationExecutionAnnotation,
+}
+
+/// Evidence modes for copying a PROM code range to runtime memory.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RelocationCopyAnnotation {
+    /// A loop copies words until a propagated source-end bound.
+    Loop {
+        /// Reachable load establishing the first copied PROM word.
+        load: VirtualAddress,
+        /// Reachable store establishing the first runtime destination word.
+        store: VirtualAddress,
+        /// Reachable comparison carrying `source_end` as the copy bound.
+        bound: VirtualAddress,
+    },
+    /// Individual load/store pairs establish every copied word.
+    ExplicitWords {
+        /// Source-ordered word-copy evidence.
+        pairs: Vec<RelocationWordCopyAnnotation>,
+    },
+}
+
+/// One explicit word copy used to install runtime code.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RelocationWordCopyAnnotation {
+    /// Reachable word load from the next source address.
+    pub load: VirtualAddress,
+    /// Reachable word store to the matching destination address.
+    pub store: VirtualAddress,
+}
+
+/// Evidence modes for executing relocated code.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RelocationExecutionAnnotation {
+    /// Reachable code immediately jumps to the relocated destination.
+    IndirectTransfer {
+        /// Reachable indirect transfer entering `destination_start`.
+        transfer: VirtualAddress,
+        /// PROM address supplied to the relocated code as its continuation.
+        continuation: VirtualAddress,
+    },
+    /// The destination is an architectural CPU exception-vector address.
+    ExceptionVector,
+}
+
+/// A PROM continuation preserved in a register across an asynchronous path.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RegisterContinuationAnnotation {
+    /// Code address reached by the indirect transfer.
+    pub address: VirtualAddress,
+    /// Exact dataflow state that carries `address`.
+    pub observation: RegisterContinuationObservationAnnotation,
+    /// Optional register-to-register copy feeding the transfer register.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handoff: Option<VirtualAddress>,
+    /// Register-indirect jump consuming the preserved continuation.
+    pub transfer: VirtualAddress,
+}
+
+/// Dataflow state cited by a register-preserved continuation.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum RegisterContinuationObservationAnnotation {
+    /// State on entry to a reachable instruction.
+    InstructionEntry {
+        /// Instruction whose input state is observed.
+        instruction: VirtualAddress,
+    },
+    /// State after a reachable control transfer's delay slot executes.
+    PostDelay {
+        /// Control-transfer instruction owning the delay slot.
+        transfer: VirtualAddress,
+    },
 }
 
 /// Manually identified function entry.
@@ -308,8 +446,32 @@ pub struct RegionAnnotation {
     pub start: VirtualAddress,
     /// Exclusive end address.
     pub end: VirtualAddress,
+    /// Whether control flow may execute bytes in the region.
+    pub kind: RegionKind,
     /// Human-readable region name.
     pub name: String,
+}
+
+/// Execution policy associated with a descriptive PROM region.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RegionKind {
+    /// Region may contain executable instructions.
+    Executable,
+    /// Region is proven not to contain executable instructions.
+    NonExecutable,
+}
+
+impl AnnotationFile {
+    /// Returns the strict non-executable region containing `address`.
+    #[must_use]
+    pub fn non_executable_region(&self, address: VirtualAddress) -> Option<usize> {
+        self.regions.iter().position(|region| {
+            region.kind == RegionKind::NonExecutable
+                && address >= region.start
+                && address < region.end
+        })
+    }
 }
 
 /// Tracks that every validated annotation contributes to an output.
@@ -325,6 +487,17 @@ impl AnnotationUsage {
     pub fn new(annotations: &AnnotationFile) -> Self {
         let mut expected = BTreeSet::new();
         add_expected(&mut expected, "function", annotations.functions.len());
+        add_expected(&mut expected, "code_seed", annotations.code_seeds.len());
+        add_expected(
+            &mut expected,
+            "relocated_code",
+            annotations.relocated_code.len(),
+        );
+        add_expected(
+            &mut expected,
+            "register_continuation",
+            annotations.register_continuations.len(),
+        );
         add_expected(&mut expected, "label", annotations.labels.len());
         add_expected(&mut expected, "comment", annotations.comments.len());
         add_expected(&mut expected, "data_range", annotations.data_ranges.len());
@@ -363,6 +536,27 @@ fn validate_point_annotations(
     for (index, function) in document.functions.iter().enumerate() {
         validate_point("function", index, function.address, image)?;
     }
+    for (index, seed) in document.code_seeds.iter().enumerate() {
+        validate_point("code_seed", index, seed.address, image)?;
+        validate_point("code_seed_pointer", index, seed.pointer, image)?;
+        let location = image
+            .resolve_in(crate::image::IP12_EXECUTION_REGION, seed.pointer)
+            .expect("validated code-seed pointer is mapped");
+        let value = image
+            .canonical()
+            .read_word(location.image_offset)
+            .expect("validated aligned code-seed pointer has four bytes");
+        if image.execution_address(VirtualAddress::new(value)) != Some(seed.address) {
+            return Err(AnnotationError::CodeSeedPointerMismatch {
+                index,
+                pointer: seed.pointer,
+                expected: seed.address,
+                actual: VirtualAddress::new(value),
+            });
+        }
+    }
+    validate_relocated_points(document, image)?;
+    validate_register_continuation_points(document, image)?;
     for (index, label) in document.labels.iter().enumerate() {
         validate_point("label", index, label.address, image)?;
     }
@@ -373,7 +567,116 @@ fn validate_point_annotations(
         "function",
         document.functions.iter().map(|entry| entry.address),
     )?;
+    reject_duplicate_addresses(
+        "code_seed",
+        document.code_seeds.iter().map(|entry| entry.address),
+    )?;
+    reject_duplicate_addresses(
+        "relocated_code_source_start",
+        document
+            .relocated_code
+            .iter()
+            .map(|entry| entry.source_start),
+    )?;
+    reject_duplicate_addresses(
+        "relocated_code_transfer",
+        document
+            .relocated_code
+            .iter()
+            .filter_map(|entry| match &entry.execution {
+                RelocationExecutionAnnotation::IndirectTransfer { transfer, .. } => Some(*transfer),
+                RelocationExecutionAnnotation::ExceptionVector => None,
+            }),
+    )?;
+    reject_duplicate_addresses(
+        "register_continuation",
+        document
+            .register_continuations
+            .iter()
+            .map(|entry| entry.address),
+    )?;
     reject_duplicate_addresses("label", document.labels.iter().map(|entry| entry.address))?;
+    Ok(())
+}
+
+fn validate_relocated_points(
+    document: &AnnotationFile,
+    image: &PromImage,
+) -> Result<(), AnnotationError> {
+    for (index, relocated) in document.relocated_code.iter().enumerate() {
+        validate_point(
+            "relocated_code_source_start",
+            index,
+            relocated.source_start,
+            image,
+        )?;
+        if !relocated.source_end.is_word_aligned() {
+            return Err(AnnotationError::UnalignedAddress {
+                kind: "relocated_code_source_end",
+                index,
+                address: relocated.source_end,
+            });
+        }
+        if !relocated.destination_start.is_word_aligned() {
+            return Err(AnnotationError::UnalignedAddress {
+                kind: "relocated_code_destination_start",
+                index,
+                address: relocated.destination_start,
+            });
+        }
+        match &relocated.copy {
+            RelocationCopyAnnotation::Loop { load, store, bound } => {
+                validate_point("relocated_code_copy_load", index, *load, image)?;
+                validate_point("relocated_code_copy_store", index, *store, image)?;
+                validate_point("relocated_code_copy_bound", index, *bound, image)?;
+            }
+            RelocationCopyAnnotation::ExplicitWords { pairs } => {
+                for pair in pairs {
+                    validate_point("relocated_code_copy_load", index, pair.load, image)?;
+                    validate_point("relocated_code_copy_store", index, pair.store, image)?;
+                }
+            }
+        }
+        if let RelocationExecutionAnnotation::IndirectTransfer {
+            transfer,
+            continuation,
+        } = &relocated.execution
+        {
+            validate_point("relocated_code_transfer", index, *transfer, image)?;
+            validate_point("relocated_code_continuation", index, *continuation, image)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_register_continuation_points(
+    document: &AnnotationFile,
+    image: &PromImage,
+) -> Result<(), AnnotationError> {
+    for (index, continuation) in document.register_continuations.iter().enumerate() {
+        validate_point("register_continuation", index, continuation.address, image)?;
+        let observation = match &continuation.observation {
+            RegisterContinuationObservationAnnotation::InstructionEntry { instruction } => {
+                *instruction
+            }
+            RegisterContinuationObservationAnnotation::PostDelay { transfer } => *transfer,
+        };
+        validate_point(
+            "register_continuation_observation",
+            index,
+            observation,
+            image,
+        )?;
+        if let Some(handoff) = continuation.handoff {
+            validate_point("register_continuation_handoff", index, handoff, image)?;
+        }
+        validate_point(
+            "register_continuation_transfer",
+            index,
+            continuation.transfer,
+            image,
+        )?;
+    }
     Ok(())
 }
 
@@ -436,8 +739,27 @@ fn validate_ranges(document: &AnnotationFile) -> Result<(), AnnotationError> {
             });
         }
     }
+    let mut regions = Vec::with_capacity(document.regions.len());
     for (index, region) in document.regions.iter().enumerate() {
         validate_range("region", index, region.start, region.end)?;
+        regions.push((region.start, region.end, index));
+    }
+    regions.sort_unstable();
+    for pair in regions.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(AnnotationError::OverlappingRegions {
+                first: pair[0].2,
+                second: pair[1].2,
+            });
+        }
+    }
+    for (index, relocated) in document.relocated_code.iter().enumerate() {
+        validate_range(
+            "relocated_code",
+            index,
+            relocated.source_start,
+            relocated.source_end,
+        )?;
     }
     Ok(())
 }
@@ -566,7 +888,7 @@ fn annotation_key(kind: &'static str, index: usize) -> String {
 mod tests {
     use super::{
         ANNOTATION_SCHEMA_VERSION, AnnotationError, AnnotationFile, AnnotationUsage,
-        FunctionAnnotation, LabelAnnotation,
+        CodeSeedAnnotation, FunctionAnnotation, LabelAnnotation,
     };
     use crate::address::VirtualAddress;
     use crate::image::{IP12_PROM_SIZE, PromImage};
@@ -611,6 +933,9 @@ mod tests {
                 name: Some("reset".to_owned()),
                 description: None,
             }],
+            code_seeds: Vec::new(),
+            relocated_code: Vec::new(),
+            register_continuations: Vec::new(),
             labels: Vec::new(),
             comments: Vec::new(),
             data_ranges: Vec::new(),
@@ -641,6 +966,20 @@ mod tests {
         assert!(matches!(
             AnnotationFile::validate(document, &input).unwrap_err(),
             AnnotationError::ReservedSymbol { .. }
+        ));
+    }
+
+    #[test]
+    fn rejects_code_seed_without_matching_pointer_word() {
+        let input = image();
+        let mut document = AnnotationFile::empty(&input);
+        document.code_seeds.push(CodeSeedAnnotation {
+            address: VirtualAddress::new(0xbfc0_0200),
+            pointer: VirtualAddress::new(0xbfc0_0300),
+        });
+        assert!(matches!(
+            AnnotationFile::validate(document, &input).unwrap_err(),
+            AnnotationError::CodeSeedPointerMismatch { .. }
         ));
     }
 }

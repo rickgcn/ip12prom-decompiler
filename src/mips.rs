@@ -202,6 +202,16 @@ pub enum MemoryWidth {
     WordRight,
 }
 
+/// Extension applied when a byte or halfword is loaded into a GPR.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LoadExtension {
+    /// Replicate the source sign bit into the upper result bits.
+    Sign,
+    /// Clear the upper result bits.
+    Zero,
+}
+
 /// Base-plus-displacement memory operand.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 pub struct MemoryOperand {
@@ -211,6 +221,12 @@ pub struct MemoryOperand {
     pub width: MemoryWidth,
     /// Base general-purpose register.
     pub base: Register,
+    /// General-purpose register loaded or stored, when the operation uses one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data_register: Option<Register>,
+    /// Byte or halfword extension for a GPR load.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub load_extension: Option<LoadExtension>,
     /// Sign-extended displacement before address addition.
     pub displacement: i16,
 }
@@ -543,9 +559,17 @@ fn decode_gpr_memory(address: VirtualAddress, word: u32, fields: Fields) -> Deco
         word,
         fields,
         properties.0,
-        properties.1,
-        properties.2,
-        properties.3,
+        MemorySemantics {
+            kind: properties.1,
+            width: properties.2,
+            data_register: Some(fields.rt),
+            load_extension: match fields.opcode {
+                32 | 33 => Some(LoadExtension::Sign),
+                36 | 37 => Some(LoadExtension::Zero),
+                _ => None,
+            },
+            writes_gpr: properties.3,
+        },
     )
 }
 
@@ -859,7 +883,11 @@ fn branch(
         format!("{}, {target}", fields.rs)
     };
     let mut decoded = instruction(address, word, mnemonic, operands, InstructionClass::Branch);
-    decoded.flow = Flow::Conditional { target, link };
+    decoded.flow = if mnemonic == "beq" && fields.rs == fields.rt && !link {
+        Flow::DirectJump { target }
+    } else {
+        Flow::Conditional { target, link }
+    };
     decoded.register_reads.push(fields.rs);
     if include_rt {
         decoded.register_reads.push(fields.rt);
@@ -1012,9 +1040,7 @@ fn memory(
     word: u32,
     fields: Fields,
     mnemonic: impl Into<String>,
-    kind: MemoryAccessKind,
-    width: MemoryWidth,
-    writes_gpr: bool,
+    semantics: MemorySemantics,
 ) -> DecodedInstruction {
     let mnemonic = mnemonic.into();
     let displacement = i16::from_ne_bytes(fields.immediate.to_ne_bytes());
@@ -1023,29 +1049,40 @@ fn memory(
         word,
         mnemonic,
         format!("{}, {}({})", fields.rt, displacement, fields.rs),
-        if matches!(kind, MemoryAccessKind::Load) {
+        if matches!(semantics.kind, MemoryAccessKind::Load) {
             InstructionClass::Load
         } else {
             InstructionClass::Store
         },
     );
     decoded.memory = Some(MemoryOperand {
-        kind,
-        width,
+        kind: semantics.kind,
+        width: semantics.width,
         base: fields.rs,
+        data_register: semantics.data_register,
+        load_extension: semantics.load_extension,
         displacement,
     });
     decoded.register_reads.push(fields.rs);
-    if matches!(kind, MemoryAccessKind::Store) {
+    if matches!(semantics.kind, MemoryAccessKind::Store) {
         decoded.register_reads.push(fields.rt);
     }
-    if writes_gpr {
+    if semantics.writes_gpr {
         decoded.register_write = Some(RegisterWrite {
             destination: fields.rt,
             expression: ValueExpression::Unknown,
         });
     }
     decoded
+}
+
+#[derive(Clone, Copy)]
+struct MemorySemantics {
+    kind: MemoryAccessKind,
+    width: MemoryWidth,
+    data_register: Option<Register>,
+    load_extension: Option<LoadExtension>,
+    writes_gpr: bool,
 }
 
 fn decode_coprocessor(address: VirtualAddress, word: u32, fields: Fields) -> DecodedInstruction {
@@ -1123,13 +1160,17 @@ fn coprocessor_memory(
         word,
         fields,
         mnemonic,
-        if load {
-            MemoryAccessKind::Load
-        } else {
-            MemoryAccessKind::Store
+        MemorySemantics {
+            kind: if load {
+                MemoryAccessKind::Load
+            } else {
+                MemoryAccessKind::Store
+            },
+            width: MemoryWidth::Word,
+            data_register: None,
+            load_extension: None,
+            writes_gpr: false,
         },
-        MemoryWidth::Word,
-        false,
     )
 }
 
@@ -1229,7 +1270,9 @@ fn branch_target(address: VirtualAddress, immediate: u16) -> VirtualAddress {
 
 #[cfg(test)]
 mod tests {
-    use super::{Flow, InstructionClass, MemoryAccessKind, Register, ValueExpression, decode};
+    use super::{
+        Flow, InstructionClass, LoadExtension, MemoryAccessKind, Register, ValueExpression, decode,
+    };
     use crate::address::VirtualAddress;
 
     #[test]
@@ -1257,6 +1300,18 @@ mod tests {
     }
 
     #[test]
+    fn recognizes_equal_register_branch_as_unconditional() {
+        let decoded = decode(VirtualAddress::new(0xbfc0_2afc), 0x1000_ffff);
+        assert_eq!(
+            decoded.flow,
+            Flow::DirectJump {
+                target: VirtualAddress::new(0xbfc0_2afc)
+            }
+        );
+        assert!(decoded.flow.has_delay_slot());
+    }
+
+    #[test]
     fn exposes_lui_constant_expression() {
         let decoded = decode(VirtualAddress::new(0xbfc0_0200), 0x3c08_1fa0);
         assert_eq!(
@@ -1275,7 +1330,20 @@ mod tests {
         let memory = decoded.memory.unwrap();
         assert_eq!(memory.kind, MemoryAccessKind::Load);
         assert_eq!(memory.base, Register::new(8));
+        assert_eq!(memory.data_register, Some(Register::new(9)));
+        assert_eq!(memory.load_extension, None);
         assert_eq!(memory.displacement, 16);
+
+        let signed_byte = decode(VirtualAddress::new(0xbfc0_0208), 0x8109_0010);
+        assert_eq!(
+            signed_byte.memory.unwrap().load_extension,
+            Some(LoadExtension::Sign)
+        );
+        let unsigned_byte = decode(VirtualAddress::new(0xbfc0_020c), 0x9109_0010);
+        assert_eq!(
+            unsigned_byte.memory.unwrap().load_extension,
+            Some(LoadExtension::Zero)
+        );
     }
 
     #[test]

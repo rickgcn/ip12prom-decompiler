@@ -64,9 +64,6 @@ struct VerifyArguments {
     /// Optional strict annotation JSON bound to the input SHA-256.
     #[arg(long)]
     annotations: Option<PathBuf>,
-    /// WSL distribution containing GNU MIPS binutils.
-    #[arg(long, default_value = toolchain::DEFAULT_WSL_DISTRIBUTION)]
-    wsl_distribution: String,
 }
 
 #[derive(Serialize)]
@@ -80,6 +77,9 @@ struct InspectReport {
 #[derive(Serialize)]
 struct AnnotationCounts {
     functions: usize,
+    code_seeds: usize,
+    relocated_code: usize,
+    register_continuations: usize,
     labels: usize,
     comments: usize,
     data_ranges: usize,
@@ -105,6 +105,9 @@ fn inspect(arguments: &InputArguments) -> Result<()> {
         vectors,
         annotation_counts: AnnotationCounts {
             functions: annotations.functions.len(),
+            code_seeds: annotations.code_seeds.len(),
+            relocated_code: annotations.relocated_code.len(),
+            register_continuations: annotations.register_continuations.len(),
             labels: annotations.labels.len(),
             comments: annotations.comments.len(),
             data_ranges: annotations.data_ranges.len(),
@@ -147,11 +150,7 @@ fn verify_command(arguments: &VerifyArguments) -> Result<()> {
     let source = emitter::emit(&image, &report).context("source emission failed")?;
     artifact::write_source(&arguments.output, &source)
         .context("failed to write source artifacts")?;
-    let config = ToolchainConfig {
-        wsl_distribution: arguments.wsl_distribution.clone(),
-        ..ToolchainConfig::default()
-    };
-    let roundtrip = toolchain::verify(&arguments.output, &image, &config)
+    let roundtrip = toolchain::verify(&arguments.output, &image, &ToolchainConfig::default())
         .context("GNU MIPS round-trip build failed")?;
     artifact::write_roundtrip(&arguments.output, &roundtrip)
         .context("failed to write round-trip report")?;
@@ -188,5 +187,20 @@ fn print_summary(report: &analysis::AnalysisReport, output: &Path) {
         report.summary.memory_reference_count,
         report.summary.string_count,
         output.display()
+    );
+    println!(
+        "Classified {} of {} bytes; {} remain unknown. Indirect transfers: {} PROM-resolved, {} relocated-code, {} external, {} returns, {} saved continuations, {} exception returns, {} dynamic calls, {} unresolved jumps, {} unresolved calls.",
+        report.audit.classified_bytes,
+        report.audit.image_bytes,
+        report.audit.unknown_bytes,
+        report.audit.indirect_transfers.resolved,
+        report.audit.indirect_transfers.relocated_code,
+        report.audit.indirect_transfers.external,
+        report.audit.indirect_transfers.returns,
+        report.audit.indirect_transfers.saved_continuations,
+        report.audit.indirect_transfers.exception_returns,
+        report.audit.indirect_transfers.dynamic_calls,
+        report.audit.indirect_transfers.unresolved_jumps,
+        report.audit.indirect_transfers.unresolved_calls,
     );
 }
