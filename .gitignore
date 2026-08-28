@@ -1,0 +1,6 @@
+/target/
+/output/
+/headers/
+*.u56
+*.rom
+*.bin

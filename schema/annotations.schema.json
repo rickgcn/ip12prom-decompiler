@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "IP12 PROM annotations",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "image_sha256"],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "image_sha256": {
+      "type": "string",
+      "pattern": "^[0-9A-Fa-f]{64}$"
+    },
+    "functions": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "name": { "$ref": "#/$defs/symbol" },
+          "description": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "labels": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address", "name"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "name": { "$ref": "#/$defs/symbol" }
+        }
+      }
+    },
+    "comments": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["address", "text"],
+        "properties": {
+          "address": { "$ref": "#/$defs/address" },
+          "text": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "data_ranges": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "kind"],
+        "properties": {
+          "start": { "$ref": "#/$defs/address" },
+          "end": { "$ref": "#/$defs/address" },
+          "kind": {
+            "enum": ["data", "string", "padding"]
+          },
+          "name": { "$ref": "#/$defs/text" }
+        }
+      }
+    },
+    "regions": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["start", "end", "name"],
+        "properties": {
+          "start": { "$ref": "#/$defs/address" },
+          "end": { "$ref": "#/$defs/address" },
+          "name": { "$ref": "#/$defs/text" }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "address": {
+      "oneOf": [
+        {
+          "type": "string",
+          "pattern": "^0x[0-9A-Fa-f]{1,8}$"
+        },
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        }
+      ]
+    },
+    "symbol": {
+      "type": "string",
+      "pattern": "^[A-Za-z_.$][A-Za-z0-9_.$]*$"
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "\\S"
+    }
+  }
+}
